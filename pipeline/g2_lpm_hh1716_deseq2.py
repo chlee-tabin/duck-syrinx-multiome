@@ -197,14 +197,16 @@ def run_deseq2_paired(counts: pd.DataFrame, meta: pd.DataFrame,
     )
     dds.deseq2()
 
-    # contrast=[col, ref_level, comparison_level] in PyDESeq2 ≥ 0.4:
-    # log2(R / L) -> we want L>R positive -> flip with -1 below.
+    # PyDESeq2 contrast=[factor, level_to_test, reference_level]:
+    # ["inferred_side", "R", "L"] -> log2(R / L); flip below so + = L>R.
     stat_res = DeseqStats(dds, contrast=["inferred_side", "R", "L"])
     stat_res.summary()
     results = stat_res.results_df.copy()
 
     # Flip sign so positive = L>R (matches snRNA L vs R convention).
+    # Flip the Wald stat too, so sign(stat) == sign(log2FoldChange) (as in h6/h7).
     results["log2FoldChange"] = -results["log2FoldChange"]
+    results["stat"] = -results["stat"]
 
     results["scope"] = scope_label
     results["n_pairs"] = len(paired)
