@@ -374,7 +374,7 @@ make_plot <- function(wide_df, xlab, ylab, pct_fmt = FALSE,
 
   p <- ggplot(wide_df, aes(x = val_A, y = val_B)) +
     facet_wrap(~ domain, nrow = 1, scales = "free",
-               labeller = label_wrap_gen(width = 20)) +   # 2-line strips at print size
+               labeller = label_wrap_gen(width = 12)) +   # 2-line strips at print size
     geom_blank(data = blanks, aes(x = val_A, y = val_B), inherit.aes = FALSE) +
     geom_abline(intercept = 0, slope = 1, linetype = "dashed",
                 color = "grey75", linewidth = 0.3) +
@@ -487,3 +487,81 @@ out1 <- file.path(script_dir, "panel_C_paired_laterality.png")
 D_W <- 417; D_H <- 436
 ggsave(out1, combined, width = D_W / 72, height = D_H / 72, dpi = 300, bg = "white")
 message("\nSaved: ", out1)
+
+# ── PNAS medium re-render (2026-12-23; off unless PNAS_MEDIUM_DIR is set) ──
+# This panel is old Fig 4D = new main Fig 4B. Fig 4 at 11.4 x 11.4 cm (author decision 2026-12-23): only the top row
+# (PITX2+ fraction) stays in the main figure; the mean-CP10K row moves to SI Fig 4C. Same data and label rule; legend below.
+source(file.path(repo_root, "figures", "_shared", "pnas_medium.R"))
+# size key = low / geometric-mid / high of the plotted min-cells range, rounded to 1 significant digit
+size_key_breaks <- function(l) {
+  b <- unique(signif(c(l[1] * 1.15, sqrt(l[1] * l[2]), l[2] * 0.9), 1))
+  b <- b[b >= l[1] & b <= l[2]]
+  if (length(b) < 2) stop("PNAS medium 4B: size key has < 2 breaks inside ", paste(l, collapse = "-"))
+  b
+}
+if (pnas_medium_on()) {
+  pd <- make_plot(wide_frac, "PITX2+ fraction (Library A)", "PITX2+ fraction (Library B)",
+                  pct_fmt = TRUE, show_legend = TRUE)
+  pd <- pnas_shrink_layers(pd, text_pt = PNAS_FS, line_f = 0.6)
+  n_rep <- 0
+  for (i in seq_along(pd$layers)) if (class(pd$layers[[i]]$geom)[1] == "GeomTextRepel") {
+    gp <- pd$layers[[i]]$geom_params
+    gp$box.padding <- unit(0.12, "lines"); gp$point.padding <- unit(0.05, "lines"); gp$force <- 30
+    gp$segment.size <- 0.25
+    pd$layers[[i]]$geom_params <- gp; n_rep <- n_rep + 1
+  }
+  if (n_rep != 1) stop("PNAS medium 4B (old 4D): expected 1 repel label layer, found ", n_rep)
+  pd <- pd +
+    scale_discrete_manual(aesthetics = "stroke", values = c(`TRUE` = 0.5, `FALSE` = 0.2), guide = "none") +
+    scale_size_continuous(range = c(0.4, 2.2), breaks = size_key_breaks, name = "Min. cells/half") +   # key spans the plotted range
+    # vertical layout (author 2026-12-23): the 3 facets stacked in Fig 4's right column, legend below
+    # strip text abbreviated as in Fig 4B's rows ("Ventral spl."), so it fits the narrow square facets
+    facet_wrap(~ domain, ncol = 1, scales = "free", labeller = as_labeller(function(x) {
+      y <- sub("Ventral splanchnic", "Ventral spl.", x, fixed = TRUE)
+      if (sum(y != x) != 1) stop("PNAS medium 4B (old 4D): expected exactly one 'Ventral splanchnic' facet, got ", sum(y != x))
+      stringr::str_wrap(y, width = 12) })) +
+    scale_x_continuous(breaks = scales::breaks_extended(n = 3), labels = scales::percent_format(accuracy = 1),
+                       expand = expansion(mult = c(0.02, 0.02))) +
+    guides(fill = guide_legend(order = 1, ncol = 2, override.aes = list(size = 1.4), title.position = "top"),
+           size = guide_legend(order = 2, nrow = 1, title.position = "top")) +
+    pnas_medium_theme() +
+    theme(strip.text = element_text(size = PNAS_FS, face = "bold", margin = margin(1, 1, 1, 1)),
+          legend.position = "bottom", legend.box = "vertical", legend.key.size = unit(0.18, "cm"),
+          legend.box.just = "left", legend.key.spacing.x = unit(0.12, "cm"),
+          legend.spacing.y = unit(0.05, "cm"), legend.margin = margin(0, 0, 0, 1),
+          legend.box.spacing = unit(0.05, "cm"),
+          panel.grid.major = element_line(color = "grey90", linewidth = 0.15),
+          panel.border = element_rect(linewidth = 0.3, fill = NA),
+          aspect.ratio = 1,   # square facets (author 2026-12-23): y = x must read as the diagonal
+          panel.spacing.y = unit(0.3, "lines"), plot.margin = margin(8, 6, 1, 1))   # top room for the letter "B."
+  ggsave(pnas_medium_path("fig4_D.png"), pd, width = 108 / 72, height = 323 / 72, dpi = 600, bg = "white")
+  cat("wrote PNAS medium fig4_D.png\n")
+}
+
+# SI (author decision 2026-12-23): the mean-PITX2 (CP10K) row of old Fig 4D (companion to main Fig 4B) -> SI Fig 4C
+if (pnas_medium_on()) {
+  ps <- make_plot(wide_mean, "Mean PITX2 CP10K (Library A)", "Mean PITX2 CP10K (Library B)", show_legend = TRUE)
+  ps <- pnas_shrink_layers(ps, text_pt = PNAS_FS, line_f = 0.6)
+  for (i in seq_along(ps$layers)) if (class(ps$layers[[i]]$geom)[1] == "GeomTextRepel") {
+    gp <- ps$layers[[i]]$geom_params
+    gp$box.padding <- unit(0.12, "lines"); gp$point.padding <- unit(0.05, "lines"); gp$force <- 30; gp$segment.size <- 0.25
+    ps$layers[[i]]$geom_params <- gp
+  }
+  ps <- ps +
+    facet_wrap(~ domain, nrow = 1, scales = "free", labeller = as_labeller(function(x) {
+      y <- sub("Ventral splanchnic", "Ventral spl.", x, fixed = TRUE)
+      if (sum(y != x) != 1) stop("SI 4C: expected exactly one 'Ventral splanchnic' facet, got ", sum(y != x))
+      stringr::str_wrap(y, width = 20) })) +
+    scale_discrete_manual(aesthetics = "stroke", values = c(`TRUE` = 0.5, `FALSE` = 0.2), guide = "none") +
+    scale_size_continuous(range = c(0.4, 2.2), breaks = size_key_breaks, name = "Min. cells/half") +   # key spans the plotted range
+    guides(fill = guide_legend(order = 1, ncol = 1, override.aes = list(size = 1.4)),
+           size = guide_legend(order = 2, ncol = 1)) +
+    pnas_medium_theme() +
+    theme(strip.text = element_text(size = PNAS_FS, face = "bold", margin = margin(1, 1, 1, 1), lineheight = 0.9),
+          legend.position = "right", legend.key.size = unit(0.18, "cm"),
+          panel.grid.major = element_line(color = "grey90", linewidth = 0.15),
+          panel.border = element_rect(linewidth = 0.3, fill = NA), aspect.ratio = 1,
+          panel.spacing.x = unit(0.4, "lines"), plot.margin = margin(8, 4, 1, 1))   # facets ~ main 4B size
+  ggsave(pnas_medium_path("si4_C_mean_cp10k.png"), ps, width = 330 / 72, height = 118 / 72, dpi = 600, bg = "white")
+  cat("wrote PNAS medium si4_C_mean_cp10k.png\n")
+}

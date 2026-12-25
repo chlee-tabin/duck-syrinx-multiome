@@ -369,3 +369,57 @@ out_path <- file.path(out_dir, paste0("panel_D_pileup_multistage", suffix, ".png
 # PNAS final layout (2026-10): authored at its Fig 4 slot (756 x 222 pt).
 ggsave(out_path, combined, width = 10.5, height = 222 / 72, dpi = 300, bg = "white")
 cat("Saved:", out_path, "\n")
+
+# ── PNAS medium re-render (2026-12-23; off unless PNAS_MEDIUM_DIR is set) ──
+# This panel is old Fig 4E = new main Fig 4C. Fig 4 at 11.4 x 11.4 cm (author decisions 2026-12-23): it sits in the left column under schematic A,
+# so 6 tracks stay -- HH13 all LPM (wave 1), HH17/16 ventral (trough), HH21 and HH25 dorsal + ventral (wave 2:
+# dorsal shared-exon vs ventral PITX2c); HH17/16 Dorsal-biased LPM and both Syringeal tracks move to SI.
+source("figures/_shared/pnas_medium.R")
+# Layers are ggproto objects (shared, mutable): each build clones them so it can run more than once.
+clone_layers <- function(p) { p$layers <- lapply(p$layers, function(L) ggplot2::ggproto(NULL, L)); p }
+DROP_E <- c("emerging_dorsal_HH1716", "syringeal_HH21", "syringeal_HH25")
+if (!all(DROP_E %in% tracks$pop_suffix)) stop("PNAS medium 4E: unknown track(s) ", paste(setdiff(DROP_E, tracks$pop_suffix), collapse = ", "))
+build_e <- function(keep_suffix, out_name, w_pt, h_pt, heights) {
+  p_tracks <- clone_layers(p_tracks); p_gene <- clone_layers(p_gene)
+  keep_lab <- paste0(tracks$stage, " ", tracks$render_label)[tracks$pop_suffix %in% keep_suffix]
+  keep_e <- function(d) {
+    if (is.data.frame(d) && "track_label" %in% names(d)) {
+      d <- d[as.character(d$track_label) %in% keep_lab, , drop = FALSE]
+      d$track_label <- factor(as.character(d$track_label), levels = keep_lab)
+    }
+    d
+  }
+  pe <- p_tracks
+  pe$data <- keep_e(pe$data)
+  for (i in seq_along(pe$layers)) pe$layers[[i]]$data <- keep_e(pe$layers[[i]]$data)
+  if (nlevels(droplevels(pe$data$track_label)) != length(keep_suffix)) stop("PNAS medium 4E: expected ", length(keep_suffix), " tracks")
+  # tall-narrow layout (author 2026-12-23): Fig 4's left column, under A; track names sit above each track
+  pe <- pnas_shrink_layers(pe, point_f = 0.6) + labs(y = "UMIs per cell (50-bp smooth)") +
+    facet_wrap(~ track_label, ncol = 1, scales = "free_y", strip.position = "top") +
+    scale_y_continuous(expand = expansion(mult = c(0, 0.1)), breaks = function(l) {   # 0 + one top tick per track
+      pb <- scales::pretty_breaks(n = 2)(l); pb <- pb[pb <= l[2] & pb >= 0]
+      if (length(pb) < 2) stop("PNAS medium 4E: track y-range yielded < 2 breaks: ", paste(l, collapse = ","))
+      c(0, max(pb)) }) +
+    pnas_medium_theme() +
+    theme(strip.text.x = element_text(hjust = 0, size = PNAS_FS, face = "bold", margin = margin(1, 0, 0.5, 0)),
+          strip.clip = "off",
+          strip.background = element_blank(), strip.placement = "outside",
+          axis.title.x = element_blank(), axis.text.x = element_blank(), axis.ticks.x = element_blank(),
+          axis.line.x = element_blank(), axis.text.y = element_text(size = PNAS_FS),
+          axis.title.y = element_text(size = PNAS_FS, lineheight = 0.9), panel.spacing = unit(0.15, "lines"),
+          plot.margin = margin(6, 4, 0, 1))
+  pgx <- pnas_shrink_layers(p_gene, text_pt = PNAS_FS, point_f = 0.6)
+  for (i in seq_along(pgx$layers)) if (!is.null(pgx$layers[[i]]$geom_params$arrow))
+    pgx$layers[[i]]$geom_params$arrow$length <- unit(0.7, "mm")
+  pgx <- pgx + coord_cartesian(clip = "off") + theme(axis.title.x = element_text(size = PNAS_FS, margin = margin(t = 1)),
+                     axis.text.x = element_text(size = PNAS_FS), axis.ticks.x = element_line(linewidth = 0.25),
+                     axis.ticks.length.x = unit(0.8, "mm"), axis.line.x = element_line(linewidth = 0.25),
+                     plot.margin = margin(0, 4, 1, 1))
+  ce <- pe / pgx + plot_layout(heights = heights)
+  ggsave(pnas_medium_path(out_name), ce, width = w_pt / 72, height = h_pt / 72, dpi = 600, bg = "white")
+  cat("wrote PNAS medium", out_name, "\n")
+}
+if (pnas_medium_on()) {
+  build_e(setdiff(tracks$pop_suffix, DROP_E), "fig4_E.png", 211, 202, c(8.0, 1.6))
+  build_e(tracks$pop_suffix, "si4_D_tracks.png", 504, 250, c(9.0, 1.8))   # SI: all 9 tracks, for comparison with the 3 moved out of main Fig 4C
+}

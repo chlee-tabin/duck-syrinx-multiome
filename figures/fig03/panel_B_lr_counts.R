@@ -179,3 +179,41 @@ p <- ggplot(long, aes(stage, signed, fill = side)) +
 out <- file.path(HERE, "panel_B_lr_counts.png")
 ggsave(out, p, width = 5.067, height = 3.9, dpi = 300)
 cat("wrote", out, "\n")
+
+# ── PNAS medium re-render (2026-12-23; off unless PNAS_MEDIUM_DIR is set) ──
+# Fig 5 at 11.4 x 11.4 cm (author decision 2026-12-23): the +/-500 kb ATAC row moves to SI; the panel keeps the
+# snRNA DEG row and the focal (panel-C window) ATAC row. Same counts, text at 6 pt printed.
+source("figures/_shared/pnas_medium.R")
+bars_m <- function(mods, out_name, w_pt, h_pt) {
+  long_m <- droplevels(subset(long, modality %in% mods))
+  if (nlevels(long_m$modality) != length(mods)) stop("PNAS medium panel B: expected ", length(mods),
+                                                     " modality rows, got ", paste(levels(long_m$modality), collapse = " | "))
+  pm <- ggplot(long_m, aes(stage, signed, fill = side)) +
+    geom_col(position = "identity", width = 0.72, colour = "grey15", linewidth = 0.15) +
+    geom_hline(yintercept = 0, linewidth = 0.25, colour = "grey20") +
+    geom_text(data = subset(long_m, n > 0), aes(label = n, vjust = ifelse(side == "L", -0.3, 1.2)),
+              size = pt2mm(PNAS_FS), colour = "grey20") +
+    geom_text(data = subset(long_m, n == 0), aes(label = n, vjust = ifelse(side == "L", -0.3, 1.2)),
+              size = pt2mm(PNAS_FS), colour = "grey45") +
+    facet_grid(modality ~ scope, scales = "free_y", switch = "y") +
+    scale_fill_manual(values = side_cols, name = NULL, labels = c(L = "Left-biased", R = "Right-biased")) +
+    scale_y_continuous(labels = function(x) abs(x), expand = expansion(mult = c(0.3, 0.3))) +
+    coord_cartesian(clip = "off") +
+    labs(x = NULL, y = NULL) +
+    theme_minimal(base_size = PNAS_FS) +
+    pnas_medium_theme() +
+    theme(panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(),
+          panel.grid.major.y = element_blank(),   # every bar carries its count: no y scale needed
+          axis.line = element_blank(), axis.ticks = element_blank(), axis.text.y = element_blank(),
+          axis.text.x = element_text(size = PNAS_FS, angle = 30, hjust = 1),
+          strip.text.y.left = element_text(size = PNAS_FS, face = "bold", angle = 0, hjust = 1, lineheight = 0.85),
+          strip.placement = "outside", legend.position = "top", legend.margin = margin(0, 0, 0, 0),
+          legend.box.spacing = unit(0.05, "cm"), panel.spacing.y = unit(1.0, "lines"),
+          panel.spacing.x = unit(0.6, "lines"))
+  ggsave(pnas_medium_path(out_name), pm, width = w_pt / 72, height = h_pt / 72, dpi = 600)
+  cat("wrote PNAS medium", out_name, "\n")
+}
+if (pnas_medium_on()) {
+  bars_m(MOD_ORD[1:2], "fig5_B.png", 150, 135)
+  bars_m(MOD_ORD[3], "si5_A_500kb_counts.png", 190, 95)   # SI: the +/-500 kb row moved out of main Fig 5B
+}

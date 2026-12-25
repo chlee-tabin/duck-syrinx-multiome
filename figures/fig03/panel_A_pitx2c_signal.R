@@ -213,3 +213,23 @@ p <- ggplot(df, aes(side, value)) +
 out <- file.path(HERE, "panel_A_pitx2c_signal.png")
 ggsave(out, p, width = 5.067, height = 5.25, dpi = 300)
 cat("wrote", out, "\n")
+
+# ── PNAS medium re-render (2026-12-23; off unless PNAS_MEDIUM_DIR is set) ──
+# Fig 5 at 11.4 x 11.4 cm: panel A slot is the left column top. Same data and layout; text at 6-6.5 pt printed.
+source("figures/_shared/pnas_medium.R")
+if (pnas_medium_on()) {
+  pm <- p +
+    scale_size_continuous(range = c(0.35, 1.5), breaks = c(50, 300, 1000), name = "cells in half") +
+    pnas_medium_theme() +
+    theme(strip.text.y.left = element_text(size = PNAS_FS, face = "bold", angle = 0, hjust = 1, lineheight = 0.85),
+          strip.text.x = element_text(size = PNAS_FS, face = "bold", lineheight = 0.85),
+          strip.clip = "off",
+          panel.spacing.x = unit(0.5, "lines"), panel.spacing.y = unit(0.35, "lines"),
+          legend.box = "vertical", legend.spacing.y = unit(0, "cm"), legend.spacing.x = unit(0.05, "cm"),
+          legend.location = "plot", legend.justification = "right", legend.box.just = "right",
+          legend.box.spacing = unit(0.05, "cm"))
+  pm$layers[[1]]$aes_params$linewidth <- 0.18
+  pm$layers[[3]]$aes_params$linewidth <- 0.3
+  ggsave(pnas_medium_path("fig5_A.png"), pm, width = 166 / 72, height = 184 / 72, dpi = 600)
+  cat("wrote PNAS medium fig5_A.png\n")
+}

@@ -600,3 +600,121 @@ for (ln in lane_keys) {
                     star_lab(hit$padj_locus[1])))
     }
 }
+
+# ── PNAS medium re-render (2026-12-23; off unless PNAS_MEDIUM_DIR is set) ──
+# Fig 5 at 11.4 x 11.4 cm (author decision 2026-12-23): the 3 dorsal control lanes move to SI; C keeps HH13 pool
+# + the 3 ventral (inference) lanes. Same coverage, peaks and stars; text 5.5-6 pt printed (y-axis ticks 5 pt).
+source(file.path(REPO, "figures", "_shared", "pnas_medium.R"))
+# Layers are ggproto objects (shared, mutable): each build works on CLONED layers so it can run more than once.
+clone_layers <- function(p) { p$layers <- lapply(p$layers, function(L) ggplot2::ggproto(NULL, L)); p }
+build_c <- function(keep_lv, out_name, w_pt, h_pt, heights) {
+  p_tracks <- clone_layers(p_tracks); p_gc <- clone_layers(p_gc)
+  p_peaks <- clone_layers(p_peaks); p_gene <- clone_layers(p_gene)
+  only_kept <- function(d) {
+    if (is.data.frame(d) && "lane_f" %in% names(d)) {
+      d <- d[as.character(d$lane_f) %in% keep_lv, , drop = FALSE]
+      d$lane_f <- factor(as.character(d$lane_f), levels = keep_lv)
+    }
+    d
+  }
+  pt <- p_tracks
+  pt$data <- only_kept(long)
+  for (i in seq_along(pt$layers)) pt$layers[[i]]$data <- only_kept(pt$layers[[i]]$data)
+  # medium-only label compaction (legend carries the full names): one-line peak labels, short neighbour-gene
+  # names, the 50%-GC key moved to the legend, small TSS arrowheads, one tick per lane.
+  PEAK_SHORT <- c("PITX2a\nprom\n(SMAD5)" = "a", "PITX2b\nprom" = "b", "PITX2c\nprom" = "c",
+                  "+5.4 kb\n(putative)" = "+5.4 kb")
+  NEIGH_SHORT <- c("LOC113843538\n(PITX2-AS)" = "PITX2-AS", "LOC113843539\n(PITX2-AS)" = "PITX2-AS",
+                   "LOC106017192\n(PANCR-like)" = "PANCR-like")
+  remap <- function(x, map, what) {
+    miss <- setdiff(unique(x), names(map))
+    if (length(miss)) stop("PNAS medium panel C: no short label for ", what, ": ", paste(miss, collapse = " | "))
+    unname(map[x])
+  }
+  small_arrows <- function(p) {
+    for (i in seq_along(p$layers)) if (!is.null(p$layers[[i]]$geom_params$arrow))
+      p$layers[[i]]$geom_params$arrow$length <- unit(0.6, "mm")
+    p
+  }
+  n_star <- 0
+  for (i in seq_along(pt$layers)) {
+    d <- pt$layers[[i]]$data
+    if (is.data.frame(d) && all(c("lab", "cov_m") %in% names(d))) {   # star layer: sit inside the lane headroom
+      d$cov_m <- d$cov_m / 1.26 * 1.04; pt$layers[[i]]$data <- d; n_star <- n_star + 1 }
+  }
+  if (n_star != 1) stop("PNAS medium panel C: expected 1 star layer, found ", n_star)
+  pt <- pnas_shrink_layers(pt, text_pt = 6) + coord_cartesian(clip = "off") +
+    scale_y_continuous(breaks = function(l) { b <- lane_y_breaks(l); b[b > 0] }) +
+    pnas_medium_theme() +
+    theme(strip.text.x = element_text(hjust = 0, size = PNAS_FS, face = "bold", color = INK, margin = margin(1, 0, 0.5, 0)),
+          strip.background = element_blank(), panel.spacing = unit(0.15, "lines"),
+          axis.title.x = element_blank(), axis.text.x = element_blank(),
+          axis.ticks.x = element_blank(), axis.line.x = element_blank(),
+          axis.text.y = element_text(size = PNAS_FS, color = MUT),
+          legend.position = "top", legend.justification = "right", legend.key.size = unit(0.18, "cm"),
+          legend.text = element_text(size = PNAS_FS), legend.margin = margin(0, 0, 0, 0),
+          legend.box.spacing = unit(0.03, "cm"), plot.margin = margin(1, 4, 0, 1))
+  pg <- p_gc
+  drop_gc_key <- vapply(pg$layers, function(L) {
+    d <- L$data
+    identical(L$aes_params$label, "CpG-island GC (50%)") ||
+      (class(L$geom)[1] == "GeomSegment" && is.data.frame(d) && nrow(d) == 1 && isTRUE(all(d$y == 90)))
+  }, TRUE)
+  if (sum(drop_gc_key) != 2) stop("PNAS medium panel C: expected the GC key label + its dashed stroke, found ", sum(drop_gc_key))
+  pg$layers <- pg$layers[!drop_gc_key]
+  # "CpG island" sits just ABOVE the GC trace (it sat on the trace at this size)
+  is_cpg <- vapply(pg$layers, function(L) identical(L$aes_params$label, "CpG island"), TRUE)
+  if (sum(is_cpg) != 1) stop("PNAS medium panel C: 'CpG island' label layer not found")
+  k <- which(is_cpg); d <- pg$layers[[k]]$data; d$y <- 100; pg$layers[[k]]$data <- d   # = the axis limit (101 would be dropped)
+  pg$layers[[k]]$aes_params$vjust <- 0
+  pg <- pnas_shrink_layers(pg, text_pt = PNAS_FS) + coord_cartesian(clip = "off") + theme(axis.title.y = element_text(size = PNAS_FS),
+          axis.text.y = element_text(size = PNAS_FS, color = MUT), axis.line.y = element_line(linewidth = 0.25),
+          axis.ticks.y = element_line(linewidth = 0.25), plot.margin = margin(14, 4, 0, 1))
+  pp <- p_peaks
+  n_feat <- 0
+  for (i in seq_along(pp$layers)) {
+    d <- pp$layers[[i]]$data
+    if (class(pp$layers[[i]]$geom)[1] == "GeomText" && is.data.frame(d) && "name" %in% names(d)) {
+      d$name <- remap(d$name, PEAK_SHORT, "featured peak"); pp$layers[[i]]$data <- d
+      pp$layers[[i]]$aes_params$hjust <- 0.5; pp$layers[[i]]$aes_params$lineheight <- 1
+      n_feat <- n_feat + 1
+    }
+  }
+  if (n_feat != 1) stop("PNAS medium panel C: expected 1 featured-peak label layer, found ", n_feat)
+  is_note <- vapply(pp$layers, function(L) identical(L$aes_params$label, peak_note), TRUE)
+  if (sum(is_note) != 1) stop("PNAS medium panel C: peak-count note layer not found")
+  pp$layers <- pp$layers[!is_note]          # "46 ArchR-union peaks in view" -> legend
+  pp <- pnas_shrink_layers(pp, text_pt = PNAS_FS) + scale_y_continuous(limits = c(0, 1.7), expand = c(0, 0)) +
+    theme(plot.margin = margin(1, 4, 0, 1))
+  pgm <- p_gene
+  n_neigh <- 0
+  for (i in seq_along(pgm$layers)) {
+    lab <- pgm$layers[[i]]$aes_params$label
+    if (class(pgm$layers[[i]]$geom)[1] == "GeomText" && is.character(lab) && any(startsWith(lab, "LOC"))) {
+      pgm$layers[[i]]$aes_params$label <- remap(lab, NEIGH_SHORT, "neighbour gene"); n_neigh <- n_neigh + 1
+      # 6-pt labels touch when centred: end the first PITX2-AS label at its gene's 3' end and shift PANCR-like
+      # 2.5 kb right (still inside its gene), so the three labels keep visible gaps
+      if (identical(lab, "LOC113843538\n(PITX2-AS)")) {
+        pgm$layers[[i]]$data$x <- 3964114 / 1e3; pgm$layers[[i]]$aes_params$hjust <- 1
+      } else if (identical(lab, "LOC106017192\n(PANCR-like)")) {
+        pgm$layers[[i]]$data$x <- pgm$layers[[i]]$data$x + 2.5
+      }
+    }
+  }
+  if (n_neigh != 3) stop("PNAS medium panel C: expected 3 in-window neighbour-gene labels, found ", n_neigh)
+  pgm <- small_arrows(pnas_shrink_layers(pgm, text_pt = PNAS_FS)) + theme(axis.title.x = element_text(size = PNAS_FS, color = INK, margin = margin(t = 1)),
+          axis.text.x = element_text(size = PNAS_FS, color = INK), axis.ticks.x = element_line(linewidth = 0.25),
+          axis.ticks.length.x = unit(0.8, "mm"), axis.line.x = element_line(linewidth = 0.25),
+          plot.margin = margin(0, 4, 1, 1))
+  cm <- pg / pp / pt / pgm + plot_layout(heights = heights)
+  ggsave(pnas_medium_path(out_name), cm, width = w_pt / 72, height = h_pt / 72, dpi = 600, bg = "white")
+  cat("wrote PNAS medium", out_name, "\n")
+}
+if (pnas_medium_on()) {
+  keep_main <- lane_levels[!grepl("_dorsal$", lane_keys)]
+  if (length(keep_main) != 4) stop("PNAS medium panel C: expected 4 non-dorsal lanes, got ", length(keep_main))
+  build_c(keep_main, "fig5_C.png", 153, 184, c(1.6, 1.3, 8.8, 3.2))
+  # SI (author decisions 2026-12-23): all 7 lanes, so the 3 dorsal lanes moved out of main 5C sit beside the 4 kept
+  if (length(lane_levels) != 7) stop("PNAS medium SI panel: expected 7 lanes, got ", length(lane_levels))
+  build_c(lane_levels, "si5_B_all_lanes.png", 320, 330, c(1.4, 1.1, 12.0, 2.8))
+}

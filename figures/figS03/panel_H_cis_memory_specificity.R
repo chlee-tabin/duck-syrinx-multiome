@@ -143,3 +143,24 @@ p <- ggplot(base, aes(x, y)) +
         legend.title = element_text(size = 11), legend.text = element_text(size = 10.8),
         legend.key.height = unit(0.4, "cm"), legend.margin = margin(3, 4, 3, 4))
 ggsave(OUT, p, width = 5.067, height = 3.55, dpi = 300); cat("->", OUT, "\n")
+
+# ── PNAS medium re-render (2026-12-23; off unless PNAS_MEDIUM_DIR is set) ──
+# This panel is main Fig 5D. Fig 5 at 11.4 x 11.4 cm: D sits bottom-right (167 x 135 pt). Same data; text 5.5-6.5 pt.
+source(file.path(ROOT, "figures", "_shared", "pnas_medium.R"))
+if (pnas_medium_on()) {
+  pm <- pnas_shrink_layers(p, text_pt = PNAS_FS, line_f = 0.6) +
+    scale_size_manual(values = c(`FALSE` = 0.6, `TRUE` = 1.4), guide = "none") +
+    labs(x = "trough (HH17/16) promoter\nL/R effect (log2FC)",
+         y = "promoter lateralization\nsignificance\n(\u2212log10 family-FDR)") +
+    pnas_medium_theme() +
+    theme(axis.title = element_text(size = PNAS_FS, lineheight = 0.85),
+          axis.line = element_blank(), axis.ticks = element_blank(),
+          panel.grid.major.y = element_line(linewidth = 0.15, colour = "grey90"),
+          legend.title = element_text(size = PNAS_FS), legend.text = element_text(size = PNAS_FS),
+          legend.key.height = unit(0.2, "cm"), legend.key.width = unit(0.15, "cm"),
+          legend.margin = margin(1, 2, 1, 2),
+          legend.background = element_rect(fill = alpha("white", 0.85), colour = "grey80", linewidth = 0.2),
+          plot.margin = margin(2, 4, 1, 1))
+  ggsave(pnas_medium_path("fig5_D.png"), pm, width = 167 / 72, height = 135 / 72, dpi = 600)
+  cat("wrote PNAS medium fig5_D.png\n")
+}
