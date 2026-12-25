@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""plot_fig6a_er_survey.py — cr9 reconstruction of manuscript Fig 6a.
+"""plot_fig6a_er_survey.py — cr9 estrogen-receptor survey: manuscript Fig 7A (formerly Fig 6a).
+
+PNAS page-limit pass (2026-12-24): with PNAS_MEDIUM_DIR set, main_pnas_medium() writes fig7_A.{png,pdf,svg}
+at 11.0 x 5.55 cm as one row of horizontal violins (population axis shared on the left); without it, main()
+writes the full-width vertical-violin panel_A_er_survey.png described below.
 
 Six estrogen-receptor violin panels (ESR1/ESR2/ESRRB/ESRRG/GPER1/RERG) over the
 named cr9 LPM subclusters, the mesenchyme SPLIT INTO STAGE BLOCKS (E06 | E09 | E11,
@@ -19,7 +23,7 @@ supp). y starts at 0.
 Inputs (figures/data/scrna_e6e9e11/):
   cr9_er_survey_percell.tsv.gz   per-cell 6-ER log-norm + global_cluster +
                                  substage_population + stage [+ broad_class once re-exported]
-Output: panel_fig6a_er_survey_cr9.png
+Output: panel_A_er_survey.png (or fig7_A.* under PNAS_MEDIUM_DIR)
 """
 import os
 import numpy as np
@@ -27,6 +31,7 @@ import pandas as pd
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import matplotlib.ticker  # noqa: F401  (PNAS-medium tick locator)
 
 # PNAS final (font pass, 2026-10): the panel is authored at ~its
 # printed size (Fig 7 prints 17.8 cm wide; the leaf places A at 756 pt and the
@@ -224,5 +229,103 @@ def main():
     print(f"[fig6a] palette={PALETTE}  wrote {OUT}  ({n} categories: {labels})")
 
 
+def draw_hviolin(ax, vals, y, color):
+    """Horizontal violin at row y (PNAS-medium layout); same body/median rules as draw_violin."""
+    vals = np.asarray(vals, float)
+    if len(vals) < 2 or np.ptp(vals) < 1e-9:        # degenerate (e.g. all-zero) -> median tick
+        v = float(vals[0]) if len(vals) else 0.0
+        ax.plot([v, v], [y - 0.32, y + 0.32], color=color, lw=0.8)
+        return
+    parts = ax.violinplot([vals], positions=[y], widths=0.86, vert=False,
+                          showextrema=False, showmedians=False)
+    for b in parts["bodies"]:
+        b.set_facecolor(color); b.set_edgecolor("0.2"); b.set_alpha(1.0); b.set_linewidth(0.25)
+    ax.plot([np.median(vals)] * 2, [y - 0.3, y + 0.3], color="black", lw=0.6)
+
+
+def main_pnas_medium(out_dir):
+    """PNAS page-limit pass (2026-12-24): Fig 7A at exactly 11.0 x 5.55 cm.
+
+    Same data, categories, colours and ordering as main(); the six receptors sit in ONE row of horizontal
+    violins sharing a single population axis on the left (labels written once, unrotated), so the panel
+    fits the short, wide slot at >= 6 pt text. Writes fig7_A.{png,pdf,svg} to out_dir only (the canonical
+    panel_A_er_survey.png is untouched).
+    """
+    W_CM, H_CM = 11.0, 5.55
+    FS, FS_HEAD = 6.0, 6.5
+    plt.rcParams.update({"font.size": FS, "xtick.labelsize": FS, "ytick.labelsize": FS,
+                         "axes.labelsize": FS, "axes.linewidth": 0.4,
+                         "xtick.major.width": 0.4, "ytick.major.width": 0.4,
+                         "xtick.major.size": 1.5, "ytick.major.size": 1.5,
+                         "xtick.major.pad": 1.0, "ytick.major.pad": 1.0})
+    df, genes = load()
+    cats = pick_categories(df)
+    n = len(cats)
+    labels = [c for c, s in cats]
+    stages = [s for c, s in cats]
+    colors = [color_for(lab) for lab in labels]
+
+    cm = 1 / 2.54
+    fig = plt.figure(figsize=(W_CM * cm, H_CM * cm))
+    # layout in figure fractions: [stage tag | population labels | 6 gene panels]
+    left, right, bottom, top = 0.255, 0.995, 0.12, 0.915
+    gap = 0.012
+    pw = (right - left - gap * 5) / 6
+    rows = np.arange(n)[::-1]                         # first category on top
+    boundaries = [i for i in range(1, n) if stages[i] != stages[i - 1]]
+    for gi, gene in enumerate(ER):
+        ax = fig.add_axes((left + gi * (pw + gap), bottom, pw, top - bottom))
+        if gene not in genes:
+            raise SystemExit(f"{gene}: missing from the export (have {genes})")
+        xmax = 0.0
+        for ci, (lab, st) in enumerate(cats):
+            v = vals_for(df, lab, st, gene)
+            draw_hviolin(ax, v, rows[ci], colors[ci])
+            if len(v):
+                xmax = max(xmax, np.percentile(v, 99.5))
+        xr = max(xmax * 1.08, 0.5)
+        ax.set_xlim(-0.04 * xr, xr)               # small left pad: all-zero ticks sit clear of the spine
+        ax.set_ylim(-0.6, n - 0.4)
+        for b in boundaries:
+            ax.axhline(rows[b] + 0.5, color="0.75", lw=0.4, ls="--", zorder=0)
+        title = gene + ("*" if gene in ASTERISK_GENES else "")
+        ax.set_title(title, fontsize=FS_HEAD, fontstyle="italic", pad=1.5)
+        ax.xaxis.set_major_locator(matplotlib.ticker.MaxNLocator(nbins=2, steps=[1, 2, 5, 10]))
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+        ax.set_yticks(rows)
+        if gi == 0:
+            ax.set_yticklabels(labels)
+        else:
+            ax.set_yticklabels([])
+            ax.tick_params(axis="y", length=0)
+    fig.text((left + right) / 2, 0.012, "Expression level", ha="center", va="bottom", fontsize=FS)
+    # stage-block tags, rotated, left of the population labels
+    y_of = lambda r: bottom + (r + 0.6) / (n - 0.4 + 0.6) * (top - bottom)
+    i = 0
+    while i < n:
+        st = stages[i]
+        j = i
+        while j + 1 < n and stages[j + 1] == st:
+            j += 1
+        mid = (rows[i] + rows[j]) / 2
+        fig.text(0.012, y_of(mid), st if st is not None else "non-meso.", rotation=90, ha="left",
+                 va="center", fontsize=FS, color="0.25", fontweight="bold" if st is not None else "normal")
+        i = j + 1
+    os.makedirs(out_dir, exist_ok=True)
+    matplotlib.rcParams["pdf.fonttype"] = 42
+    matplotlib.rcParams["svg.fonttype"] = "none"
+    for ext in ("png", "pdf", "svg"):
+        out = os.path.join(out_dir, f"fig7_A.{ext}")
+        fig.savefig(out, dpi=600)                 # exact page size: no bbox_inches="tight"
+        print(f"[fig6a] PNAS medium: wrote {out} ({W_CM} x {H_CM} cm)")
+    plt.close(fig)
+
+
 if __name__ == "__main__":
-    main()
+    _pm = os.environ.get("PNAS_MEDIUM_DIR", "")
+    if _pm:
+        main_pnas_medium(_pm)
+    else:
+        main()

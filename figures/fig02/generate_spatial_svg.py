@@ -322,8 +322,13 @@ def add_label_block(dwg, label_x, label_y, target_x, target_y,
                              anchor=anchor, style="italic"))
 
 
-def main():
-    svg_path = os.path.join(OUTDIR, "panel_B_spatial.svg")
+def main(compact=False):
+    """compact=True (PNAS medium Fig 4A = old 4C, 2026-12-23): the cross-section only, no callouts, with a vertical
+    6-zone color key to its right; markers / L/R ratios / lumen key are carried by the legend. Written only to
+    $PNAS_MEDIUM_DIR/fig4_C_compact.svg."""
+    svg_path = (os.path.join(os.environ["PNAS_MEDIUM_DIR"], "fig4_C_compact.svg") if compact
+                else os.path.join(OUTDIR, "panel_B_spatial.svg"))
+    label_block = (lambda *a, **k: None) if compact else add_label_block
 
     # Resolve callout numbers from d2g TSVs at render time, so the
     # schematic can't drift from panel A's dotplot (same TSV source).
@@ -541,7 +546,7 @@ def main():
     rx = 692
 
     # Dorsal sub-epithelial (the broad dorsal zone)
-    add_label_block(
+    label_block(
         dwg, rx, 34,
         *T(CX + inner_rx * R_SCALE * 0.5, CY - inner_ry * 0.55),
         "Dorsal sub-epithelial",
@@ -554,7 +559,7 @@ def main():
     # BARX1+ tracheo-esophageal septum (lens between tubes)
     barx1_target_y = y_mid
     barx1_target_x = CX + barx1_hw(barx1_target_y) - 5
-    add_label_block(
+    label_block(
         dwg, rx, 160,
         *T(barx1_target_x, barx1_target_y),
         "BARX1+ T-E septum",
@@ -571,7 +576,7 @@ def main():
     inner_boundary_right = CX + inner_rx * R_SCALE  # inner edge of peripheral
     vent_target_x = (tb_outer_right + inner_boundary_right) / 2
     vent_target_y = TB_CY + 15  # at TB center height, in beige bulk
-    add_label_block(
+    label_block(
         dwg, rx, 312,
         *T(vent_target_x, vent_target_y),
         "Ventral splanchnic",
@@ -596,7 +601,7 @@ def main():
     # Peripheral — target: middle of gray band on left side
     periph_target_x = CX - (OUTER_RX * L_SCALE + inner_rx * L_SCALE) / 2
     periph_target_y = CY - 60
-    add_label_block(
+    label_block(
         dwg, lx_text, ly0 + 50,
         *T(periph_target_x, periph_target_y),
         "Skeletogenic LPM",
@@ -612,7 +617,7 @@ def main():
     _th = math.radians(14)
     meso_target_x = CX - (periph_inner_rx + inner_rx) / 2 * L_SCALE * math.cos(_th)
     meso_target_y = CY - (periph_inner_ry + inner_ry) / 2 * math.sin(_th)
-    add_label_block(
+    label_block(
         dwg, lx_text, ly0 + 140,
         *T(meso_target_x, meso_target_y),
         "Mesothelium",
@@ -630,7 +635,7 @@ def main():
     # In SVG canvas coordinates (y increases downward): target left-below TB junction
     syr_target_x = TB_CX - TB_RX - EPI_W - 15  # left of TB junction
     syr_target_y = TB_CY + 15  # slightly below center
-    add_label_block(
+    label_block(
         dwg, lx_text, ly0 + 280,
         *T(syr_target_x, syr_target_y),
         # hedged publication label; hh21[...] still keys off the SSOT name
@@ -646,7 +651,7 @@ def main():
     # Epithelium (IHH+) — target: bottom of TB epithelial ring (no syringeal here)
     epi_target_x = TB_CX
     epi_target_y = TB_CY + TB_RY + EPI_W
-    add_label_block(
+    label_block(
         dwg, lx_text, ly0 + 410,
         *T(epi_target_x, epi_target_y),
         "Epithelium (IHH+)",
@@ -666,6 +671,19 @@ def main():
         ("Mesothelium", COLORS["mesothelium"]),
         ("Skeletogenic LPM", COLORS["peripheral"]),
     ]
+    if compact:
+        # vertical key right of the drawing; crop the canvas to drawing + key (axis labels included)
+        FS_K, bs_k, pitch_k, kx, ky = 23, 22, 40, 712, 112
+        for i, (name, color) in enumerate(legend_items):
+            dwg.add(dwg.rect(insert=(kx, ky + i * pitch_k), size=(bs_k, bs_k),
+                             fill=color, stroke="#999", stroke_width=0.6))
+            dwg.add(add_text(dwg, kx + bs_k + 7, ky + i * pitch_k + bs_k - 4, name, size=FS_K, anchor="start"))
+        VX0, VY0, VX1, VY1 = 272, 52, 962, 412
+        dwg.viewbox(VX0, VY0, VX1 - VX0, VY1 - VY0)
+        dwg["width"], dwg["height"] = f"{VX1 - VX0}px", f"{VY1 - VY0}px"
+        dwg.save()
+        print(f"Saved compact SVG: {svg_path}")
+        return
     # PNAS final layout: swatch legend = 3 rows x 2 columns at the bottom right;
     # the lumen key (letters drawn in the lumens) sits at the bottom left.
     bs = 18
@@ -693,3 +711,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    if os.environ.get("PNAS_MEDIUM_DIR"):
+        main(compact=True)
